@@ -57,6 +57,7 @@ class Stub:
                 pass
 
             def do_POST(self):
+                self._released = False
                 body = json.loads(
                     self.rfile.read(int(self.headers["content-length"])).decode("utf-8")
                 )
@@ -93,10 +94,19 @@ class Stub:
                     }
                     self._send(200, json.dumps(out).encode())
                 finally:
+                    self._release()
+
+            def _release(self):
+                # A request is finished for the concurrency count before its reply is written: once the client has
+                # the reply it may start its next request at once, and a count that dropped only after the write
+                # let a loaded runner read one more in flight than the client ever had.
+                if not self._released:
+                    self._released = True
                     with lock:
                         stub.active -= 1
 
             def _send(self, code, b):
+                self._release()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(b)))
