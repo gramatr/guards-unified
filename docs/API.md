@@ -157,8 +157,10 @@ Every finding is `{type, verdict, reason_code, detail}`.
 ```
 
 `entities` carry type, character offsets and a score (Presidio's for `PERSON` and `LOCATION`, a fixed 0.8 to 1.0 for the structured kinds found by the validators). They never carry
-the matched text. `redacted_text` here is the PII redaction of the **original**
-text: any secret in it is still there (see the warning below). On `error`:
+the matched text. On `/v1/scan`, `redacted_text` here is the same cleaned text as the top-level
+`redacted_text` (secrets first, then PII), so it holds no secret; the entities and the verdict still
+come from the **original** text. This changed in v0.2.21: before it, the copy was the PII redaction of
+the original and still held any secret in it (coordination #139). On `error`:
 `{"error": "<exception message>"}`.
 
 **injection**
@@ -236,11 +238,12 @@ with the original text standing in for a redaction.
 2. **The withheld placeholder.** If `redacted_text` is the placeholder above (or
    `redaction_failed` is true), the content is safe but gone; there is no
    partial result.
-3. **The per-axis copies leak the other axes.** Because every axis scans the
-   original, `findings[pii].detail.redacted_text` still contains any secret in
-   the text, and `findings[secret].detail.redacted_text` still contains any
-   PII. Use the top-level `redacted_text`, never a per-axis copy, as the safe
-   output of `/v1/scan`.
+3. **The secret finding's copy still holds PII.** `findings[secret].detail.redacted_text`
+   is secret-redacted only, on purpose (it is the `/v1/scan/secret` contract), so it
+   still contains any PII in the text. Use the top-level `redacted_text` as the safe
+   output of `/v1/scan`. The PII finding's copy used to hold any secret too; since
+   v0.2.21 it is the same cleaned text as the top-level field. When a finding has
+   verdict `error` (item 1), neither copy is safe.
 4. **Side effect of redaction: normalisation.** When at least one context rule
    redacts something, the output is built from a normalised copy of the text,
    so ANSI colour sequences, zero-width characters and fullwidth `=` and `:`

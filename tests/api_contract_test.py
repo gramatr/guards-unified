@@ -188,6 +188,72 @@ with mock.patch.object(main, "_scan_secrets", _timed_out_scan):
         )
 
 
+print("the PII finding's copy carries no secret (coordination #139)")
+# Every axis scans the original text, so the PII finding's own copy used to hold any secret in it. Its text is now the
+# same cleaned text as the top-level redacted_text. Detection is unchanged: the verdict and the entities still come
+# from the original.
+SECRET_MARK = "ZZSECRETVALUEZZ"
+
+
+def _marking_scan(text):
+    if SECRET_MARK in text:
+        return {
+            "type": "secret",
+            "verdict": "found",
+            "reason_code": ["SECRET_STUB"],
+            "detail": {
+                "redacted_text": text.replace(SECRET_MARK, "***REDACTED***"),
+                "rule_count": 1,
+            },
+        }
+    return {
+        "type": "secret",
+        "verdict": "clean",
+        "reason_code": None,
+        "detail": {"redacted_text": text, "rule_count": 0},
+    }
+
+
+MIXED = f"owner: Alice Example token: {SECRET_MARK}\n"
+with mock.patch.object(main, "_scan_secrets", _marking_scan):
+    r = client.post("/v1/scan", json={"text": MIXED})
+body = r.text
+pii_f = next(f for f in r.json()["findings"] if f["type"] == "pii")
+check(
+    "no part of the response holds the secret",
+    r.status_code == 200 and SECRET_MARK not in body,
+    r.status_code,
+)
+check(
+    "the PII finding's copy equals the cleaned top-level text",
+    pii_f["detail"]["redacted_text"]
+    == r.json()["redacted_text"]
+    == "owner: <PERSON> token: ***REDACTED***\n",
+    pii_f["detail"].get("redacted_text"),
+)
+check(
+    "detection still runs on the original: PII found with its entity",
+    pii_f["verdict"] == "found"
+    and pii_f["detail"]["entities"] == [{"entity_type": "PERSON"}],
+    pii_f,
+)
+sec_f = next(f for f in r.json()["findings"] if f["type"] == "secret")
+check(
+    "the secret finding's copy is still secret-redacted only (the /v1/scan/secret contract)",
+    sec_f["detail"]["redacted_text"] == "owner: Alice Example token: ***REDACTED***\n",
+    sec_f["detail"]["redacted_text"],
+)
+with mock.patch.object(main, "_scan_secrets", _marking_scan):
+    r2 = client.post("/v1/scan", json={"text": "owner: Alice Example\n"})
+check(
+    "no secret in the text: the PII copy is just the PII redaction",
+    next(f for f in r2.json()["findings"] if f["type"] == "pii")["detail"][
+        "redacted_text"
+    ]
+    == "owner: <PERSON>\n",
+    r2.text,
+)
+
 print("a lone surrogate in the text")
 # A JSON string may carry half of a surrogate pair (the escape \ud800). Python parses it, but it cannot be
 # encoded as UTF-8, so the scan input and the JSON response both failed and the caller got a 500.
