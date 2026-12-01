@@ -500,6 +500,17 @@ def scan(req: ScanRequest) -> dict:
         logger.exception("pii redaction of the combined text failed")
         final_redacted_text = current
 
+    # The PII finding's own copy was made from the ORIGINAL text, so it still held any secret in it. Detection
+    # (the verdict, reason codes and entities) stays on the original text; only the text handed back changes:
+    # the copy now is the same cleaned text as the top-level redacted_text (secrets first, then PII), so a caller
+    # that logs the raw findings does not log a secret. The secret finding's copy is secret-redacted only, on
+    # purpose: it is the /v1/scan/secret contract.
+    if (
+        isinstance(pii_result.get("detail"), dict)
+        and "redacted_text" in pii_result["detail"]
+    ):
+        pii_result["detail"]["redacted_text"] = final_redacted_text
+
     return {
         "findings": [secret_result, pii_result, injection_result],
         "redacted_text": final_redacted_text,
