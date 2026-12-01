@@ -2,7 +2,7 @@
 
 Covers both packages of the guards line, `guards-unified` (the server image,
 this repository) and [`claude-plugin-guards`](https://github.com/gramatr/claude-plugin-guards)
-(the Claude Code plugin), from the first tagged release to v0.2.19.
+(the Claude Code plugin), from the first tagged release to v0.2.20.
 
 ## How the versions work
 
@@ -40,6 +40,19 @@ What was hardened, what was loosened and why is in
 - **New:** `POST /v1/scan/injection`, the injection axis alone, capped by `SCAN_INJECTION_MAX_BYTES`. It exists so a caller that only needs the instruction check does not run the secret scan and the PII engine, and does not hit the 65,536-byte cap of `/v1/scan` (with the Azure backend the default cap is 1 MiB).
 - `GET /about` gains `injection_backend`.
 - Tests: `tests/azure_shields_test.py` (new, against a local stand-in for the API) and additions to `tests/api_contract_test.py`. Not tested: a live call to Azure (run by hand on 2026-11-27 against a test resource), and a production resource (none exists yet).
+
+## [0.2.20] - 2026-12-01
+
+### guards-unified
+
+- Security: the image's bundled gitleaks was built with Go 1.26.10, which carries `stdlib` CVE-2026-97054 (MEDIUM, fixed in Go 1.26.11 and 1.27.4) and failed the image scan. Both Dockerfiles now build on the `golang:1.26-bookworm` digest that holds Go 1.26.11, and `docs/gitleaks-assets.sha256` has the matching hashes. The published v0.2.19 image still has the older build (#104).
+- Added, opt-in: `INJECTION_GUARD_BACKEND=azure_prompt_shields` answers the injection axis with Azure AI Content Safety Prompt Shields instead of the local model, and a new injection-only route, `POST /v1/scan/injection`. The default is `local` and behaves as before. With the Azure backend, long text is split into windows of at most 9,000 UTF-16 units with 500 overlap, 8 at a time, because the service refuses more than 10,000 characters per request; one flagged window flags the text; any failure answers `verdict: "error"`. **Every window of the scanned text is sent to the configured Azure endpoint**; read `docs/THREAT-MODEL.md` T7 before turning it on. The maintainers' own measurement on a test resource: a 210,000-character text in about 1 s. It needs a Content Safety resource and key; none is configured on the shared service (#102).
+
+### claude-plugin-guards
+
+- Fixed: the vendored scan image used for the local fallback now runs `apt-get upgrade`, which clears four HIGH Debian findings with fixes available (apt, libapt-pkg7.0, libzstd1, zlib1g) that failed its image scan and the weekly scheduled run since 2026-11-16, and builds gitleaks on the same Go 1.26.11 digest. The vendored gitleaks hashes match guards-unified's again (#191).
+- Fixed (tests only): a timing race in `outbound-parse.test.sh` that could fail the dead-awk cases when `printf` lost a race under `pipefail` (#191).
+- Changed: CI actions bump (#108). No hook behaviour changes in this release.
 
 ## [0.2.19] - 2026-11-02
 
