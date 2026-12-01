@@ -2,7 +2,7 @@
 
 Covers both packages of the guards line, `guards-unified` (the server image,
 this repository) and [`claude-plugin-guards`](https://github.com/gramatr/claude-plugin-guards)
-(the Claude Code plugin), from the first tagged release to v0.2.20.
+(the Claude Code plugin), from the first tagged release to v0.2.21.
 
 ## How the versions work
 
@@ -40,6 +40,19 @@ What was hardened, what was loosened and why is in
 - **New:** `POST /v1/scan/injection`, the injection axis alone, capped by `SCAN_INJECTION_MAX_BYTES`. It exists so a caller that only needs the instruction check does not run the secret scan and the PII engine, and does not hit the 65,536-byte cap of `/v1/scan` (with the Azure backend the default cap is 1 MiB).
 - `GET /about` gains `injection_backend`.
 - Tests: `tests/azure_shields_test.py` (new, against a local stand-in for the API) and additions to `tests/api_contract_test.py`. Not tested: a live call to Azure (run by hand on 2026-11-27 against a test resource), and a production resource (none exists yet).
+
+## [0.2.21] - 2026-12-01
+
+### guards-unified
+
+- Changed (response contract): on `POST /v1/scan`, the PII finding's `detail.redacted_text` is now the same cleaned text as the top-level `redacted_text` (secrets first, then PII). Before, it was the PII redaction of the original text and still held any secret in it, so a caller that logged or stored the raw `findings` logged the secret (coordination #139). Detection is unchanged: the PII verdict, reason codes and entities still come from the original text, and the top-level `redacted_text` is byte for byte what it was. The secret finding's copy stays secret-redacted only, because that is the `/v1/scan/secret` contract. If a caller read the PII finding's copy it now gets cleaner text in the same field; the plugin does not read it (#108).
+- Changed: the CI actions pins moved to `actions/setup-python` v7.1.0, `docker/login-action` v4.8.0 and `actions/upload-artifact` v7.0.2; the pinned commits were checked against the tags. The login action is used by the publish pipeline, so this release is its first real run (#85).
+- Fixed (tests only): the stub in `tests/azure_shields_test.py` counted a request as finished after writing its reply, which made "the concurrency setting is honoured" fail on a loaded runner with a peak of 3 against a setting of 2. The production code was right (#109).
+- Docs: the 0.2.20 note on the Azure Prompt Shields resource said none was configured on the shared service; it had been staged and was removed at the bump (#107).
+
+### claude-plugin-guards
+
+- Changed: the vendored scan image's Python base image moved from 3.12.15 to 3.12.16 (#154). No hook behaviour changes in this release.
 
 ## [0.2.20] - 2026-12-01
 
