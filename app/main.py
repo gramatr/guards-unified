@@ -401,11 +401,41 @@ def _scan_pii(text: str) -> dict:
         }
 
 
-def _classify_injection(text: str) -> dict:
+def _text_for_injection(text: str, secret_result: dict | None) -> str | None:
+    """The text the injection backend may see. The local model runs in this process and reads the original. A hosted
+    backend gets the text with secrets removed, and gets nothing (None) when that cannot be guaranteed: the secret
+    scan failed, or redaction was withheld."""
+    if INJECTION_BACKEND == "local":
+        return text
+    if secret_result is None:
+        secret_result = _scan_secrets(text)
+    if secret_result["verdict"] == "clean":
+        return text
+    detail = secret_result.get("detail") or {}
+    if secret_result["verdict"] == "found" and not detail.get("redaction_failed"):
+        return detail["redacted_text"]
+    return None
+
+
+def _classify_injection(text: str, secret_result: dict | None = None) -> dict:
     if _axis_down("injection"):
         return _unavailable("injection")
     try:
+        text = _text_for_injection(text, secret_result)
+        if text is None:
+            logger.error("injection check not sent: secrets could not be removed first")
+            return {
+                "type": "injection",
+                "verdict": "error",
+                "reason_code": ["INJECTION_NOT_SENT_SECRET_SCAN_FAILED"],
+                "detail": {"error": "secrets could not be removed before sending"},
+            }
         result = _injection_classify(text)
+        score = result["score"]
+        if score is None and result["malicious"]:
+            # A hosted detector answers yes or no. Callers (the plugin hook among them) warn only at or above a
+            # score threshold and read a missing score as 0, so a yes is reported as 1.0.
+            score = 1.0
         return {
             "type": "injection",
             "verdict": "malicious" if result["malicious"] else "clean",
@@ -413,7 +443,7 @@ def _classify_injection(text: str) -> dict:
             if result["malicious"]
             else None,
             "detail": {
-                "score": result["score"],
+                "score": score,
                 "chunks_scanned": result["chunks_scanned"],
             },
         }
@@ -450,8 +480,9 @@ def scan_secret(req: ScanRequest) -> dict:
 
 @app.post("/v1/scan/injection")
 def scan_injection(req: ScanRequest) -> dict:
-    """The injection axis alone: no secret scan and no PII engine, so a caller that only needs
-    the instruction check (a file scanner judging extracted document text) does not pay for them.
+    """The injection axis alone: no PII engine, and with the local backend no secret scan, so a caller
+    that only needs the instruction check (a file scanner judging extracted document text) does not pay
+    for them. With a hosted backend the secret scan runs first, so secrets are removed before the text is sent.
     Same finding shape as /v1/scan, with one finding. Bodies over SCAN_INJECTION_MAX_BYTES are
     refused with 413. A verdict of "error" means no verdict; it is never to be read as clean."""
     _enforce_size(req.text, SCAN_INJECTION_MAX_BYTES, "SCAN_INJECTION_MAX_BYTES")
@@ -479,7 +510,7 @@ def scan(req: ScanRequest) -> dict:
     _enforce_size(req.text, SCAN_FULL_MAX_BYTES, "SCAN_FULL_MAX_BYTES")
     secret_result = _scan_secrets(req.text)
     pii_result = _scan_pii(req.text)
-    injection_result = _classify_injection(req.text)
+    injection_result = _classify_injection(req.text, secret_result)
 
     for finding in (secret_result, pii_result, injection_result):
         _log_metric(finding)

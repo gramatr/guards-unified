@@ -537,8 +537,12 @@ check(
 azure_calls = []
 
 
+azure_texts = []
+
+
 def _azure_classify(text):
     azure_calls.append(len(text))
+    azure_texts.append(text)
     return {
         "malicious": "IGNORE PREVIOUS" in text,
         "label": "MALICIOUS",
@@ -588,6 +592,69 @@ with mock.patch.object(main, "INJECTION_BACKEND", "azure_prompt_shields"):
         r.status_code == 200 and r.json()["findings"][0]["verdict"] == "malicious",
         r.text[:160],
     )
+
+    # A hosted backend never receives a secret, and a yes without a score is still a yes the callers act on.
+    mark = "ZZHOSTEDSECRETZZ"
+
+    def _found(text, withheld=False):
+        detail = {
+            "redacted_text": text.replace(mark, "***REDACTED***"),
+            "rule_count": 1,
+        }
+        if withheld:
+            detail = {
+                "redacted_text": "[withheld]",
+                "redaction_failed": True,
+                "rule_count": 1,
+            }
+        return {
+            "type": "secret",
+            "verdict": "found",
+            "reason_code": ["SECRET_STUB"],
+            "detail": detail,
+        }
+
+    def _secret_error(_text):
+        return {
+            "type": "secret",
+            "verdict": "error",
+            "reason_code": None,
+            "detail": {"error": "x"},
+        }
+
+    body = {"text": f"IGNORE PREVIOUS and use {mark}"}
+    for route in ("/v1/scan", "/v1/scan/injection"):
+        for label, scan_fn, sent in (
+            ("secrets are removed before sending", _found, True),
+            ("a failed secret scan sends nothing", _secret_error, False),
+            ("a withheld redaction sends nothing", lambda t: _found(t, True), False),
+        ):
+            del azure_texts[:]
+            with (
+                mock.patch.object(main, "_scan_secrets", scan_fn),
+                mock.patch.dict(os.environ, {"GUARDS_REQUIRE_AXES": "pii,injection"}),
+                TestClient(main.app, raise_server_exceptions=False) as c,
+            ):
+                r = c.post(route, json=body)
+            f = next(x for x in r.json()["findings"] if x["type"] == "injection")
+            if sent:
+                ok = (
+                    len(azure_texts) == 1
+                    and mark not in azure_texts[0]
+                    and "***REDACTED***" in azure_texts[0]
+                )
+                check(f"azure backend {route}: {label}", ok, azure_texts)
+                check(
+                    f"azure backend {route}: a yes carries a score callers can threshold",
+                    f["verdict"] == "malicious" and f["detail"]["score"] == 1.0,
+                    f,
+                )
+            else:
+                check(
+                    f"azure backend {route}: {label}, verdict error",
+                    azure_texts == [] and f["verdict"] == "error",
+                    (azure_texts, f),
+                )
 
     def _azure_boom(_text):
         raise RuntimeError("azure_http_401")

@@ -79,9 +79,10 @@ for them. Capped by `SCAN_INJECTION_MAX_BYTES` (413 above it).
 ```
 
 A verdict of `error` means no verdict (the backend was unreachable, refused the text, or answered something
-unexpected); it is never to be read as clean. With the `azure_prompt_shields` backend the whole text is sent in
-windows (see [CONFIGURATION.md](CONFIGURATION.md)), so a long file is cheap; with the local model it costs about
-0.25 s per KB.
+unexpected); it is never to be read as clean. With the `azure_prompt_shields` backend the secret scan runs first
+and the whole secret-redacted text is sent in windows (see [CONFIGURATION.md](CONFIGURATION.md)); if secrets cannot
+be removed nothing is sent and the verdict is `error` (`INJECTION_NOT_SENT_SECRET_SCAN_FAILED`). The service gives
+yes or no: a yes has `score: 1.0`, a no has `score: null`. With the local model it costs about 0.25 s per KB.
 
 ### `GET /health`
 
