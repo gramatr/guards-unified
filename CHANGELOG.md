@@ -2,7 +2,7 @@
 
 Covers both packages of the guards line, `guards-unified` (the server image,
 this repository) and [`claude-plugin-guards`](https://github.com/gramatr/claude-plugin-guards)
-(the Claude Code plugin), from the first tagged release to v0.2.22.
+(the Claude Code plugin), from the first tagged release to v0.3.0.
 
 ## How the versions work
 
@@ -41,7 +41,9 @@ What was hardened, what was loosened and why is in
 - `GET /about` gains `injection_backend`.
 - Tests: `tests/azure_shields_test.py` (new, against a local stand-in for the API) and additions to `tests/api_contract_test.py`. Not tested: a live call to Azure (run by hand on 2026-11-27 against a test resource), and a production resource (none exists yet).
 
-## [0.2.22] - 2026-12-13
+## [0.3.0] - 2026-12-13
+
+0.3.0 is the plugin's breaking change (secrets catcher only, below). The `guards-unified` server has no breaking change of its own; it takes the same number because the two move in lockstep.
 
 ### guards-unified
 
