@@ -40,6 +40,8 @@ What was hardened, what was loosened and why is in
 - **New:** `POST /v1/scan/injection`, the injection axis alone, capped by `SCAN_INJECTION_MAX_BYTES`. It exists so a caller that only needs the instruction check does not run the secret scan and the PII engine, and does not hit the 65,536-byte cap of `/v1/scan` (with the Azure backend the default cap is 1 MiB).
 - `GET /about` gains `injection_backend`.
 - Tests: `tests/azure_shields_test.py` (new, against a local stand-in for the API) and additions to `tests/api_contract_test.py`. Not tested: a live call to Azure (run by hand on 2026-11-27 against a test resource), and a production resource (none exists yet).
+- Security: the bundled gitleaks was built with `github.com/klauspost/compress` v1.18.7, which carries CVE-2026-116591 (HIGH) and failed the image scan. Both Dockerfiles now build it with v1.20.2, and `docs/gitleaks-assets.sha256` has the matching hashes. Already published images still have the older module (#111).
+- Fixed (tests only): "the concurrency setting is honoured" in `tests/azure_shields_test.py` could still read a peak of 3 against a setting of 2: a request abandoned by an earlier test reached the stub late. The stub now waits for the earlier client threads and has a backlog larger than the client's concurrency. The production code was right (#111).
 
 ## [0.2.21] - 2026-12-01
 

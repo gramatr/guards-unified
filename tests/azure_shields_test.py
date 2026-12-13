@@ -116,17 +116,25 @@ class Stub:
         class S(socketserver.ThreadingTCPServer):
             daemon_threads = True
             allow_reuse_address = True
+            # The default backlog of 5 is smaller than the 8 requests the client makes at once: the kernel dropped
+            # connects, which arrived again a second or more later, in the middle of a later test.
+            request_queue_size = 64
 
         self.srv = S(("127.0.0.1", 0), H)
         self.port = self.srv.server_address[1]
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
 
     def reset(self, mode="ok"):
-        for _ in range(
-            100
-        ):  # let requests left running by an earlier test (an early return abandons them) finish first
-            if self.active == 0:
-                break
+        # An early return abandons the requests still running. Wait for the client threads that make them, not only
+        # for the requests the stub is serving now: one that had not reached the stub yet would be counted in the
+        # next test, and "the concurrency setting is honoured" would read a peak one above the setting.
+        limit = time.monotonic() + 30
+        for t in threading.enumerate():
+            if t.name.startswith("ThreadPoolExecutor"):
+                t.join(max(limit - time.monotonic(), 0))
+                if t.is_alive():
+                    check("an earlier test's requests finished", False, t.name)
+        while self.active and time.monotonic() < limit:
             time.sleep(0.05)
         self.mode, self.calls, self.sizes, self.keys, self.paths, self.peak = (
             mode,
