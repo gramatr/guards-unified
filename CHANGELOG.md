@@ -2,7 +2,7 @@
 
 Covers both packages of the guards line, `guards-unified` (the server image,
 this repository) and [`claude-plugin-guards`](https://github.com/gramatr/claude-plugin-guards)
-(the Claude Code plugin), from the first tagged release to v0.2.21.
+(the Claude Code plugin), from the first tagged release to v0.3.0.
 
 ## How the versions work
 
@@ -42,6 +42,26 @@ What was hardened, what was loosened and why is in
 - Tests: `tests/azure_shields_test.py` (new, against a local stand-in for the API) and additions to `tests/api_contract_test.py`. Not tested: a live call to Azure (run by hand on 2026-11-27 against a test resource), and a production resource (none exists yet).
 - Security: the bundled gitleaks was built with `github.com/klauspost/compress` v1.18.7, which carries CVE-2026-116591 (HIGH) and failed the image scan. Both Dockerfiles now build it with v1.20.2, and `docs/gitleaks-assets.sha256` has the matching hashes. Already published images still have the older module (#111).
 - Fixed (tests only): "the concurrency setting is honoured" in `tests/azure_shields_test.py` could still read a peak of 3 against a setting of 2: a request abandoned by an earlier test reached the stub late. The stub now waits for the earlier client threads and has a backlog larger than the client's concurrency. The production code was right (#111).
+
+## [0.3.0] - 2026-12-13
+
+0.3.0 is the plugin's breaking change (secrets catcher only, below). The `guards-unified` server has no breaking change of its own; it takes the same number because the two move in lockstep.
+
+### guards-unified
+
+- Security: the bundled gitleaks was built with `github.com/klauspost/compress` v1.18.7, which carries CVE-2026-116591 (HIGH) and failed the image scan. Both Dockerfiles now build it with v1.20.2, and `docs/gitleaks-assets.sha256` has the matching hashes. Already published images still have the older module (#111).
+- Security: both images require `filelock` 4.3.0 or newer (CVE-2026-144334, -144335, -144340, -144349 and -144395, MEDIUM) (#114).
+- Fixed: the scanner finds a matched span by its offset on big texts, not by pattern substitution (`app/scan.sh`) (#115).
+- Fixed (tests only): "the concurrency setting is honoured" in `tests/azure_shields_test.py` could still read a peak of 3 against a setting of 2: a request abandoned by an earlier test reached the stub late. The stub now waits for the earlier client threads and has a backlog larger than the client's concurrency. The production code was right (#111).
+- Changed: the `anchore/sbom-action` pin moved to v0.24.4 (#111).
+- Hosts that already have a `gitleaks` on `PATH` do not get the new patched binary: the plugin's self-heal installs one only when none is found.
+
+### claude-plugin-guards
+
+- **Removed (breaking):** PII and prompt-injection detection, and every use of a service. All hooks and the MCP `scan` tool now scan on the local machine with the bundled scanner, and no hook opens a connection to scan (the network use left is at session start: an update check with `git ls-remote`, and a gitleaks download when it is missing); `GUARDS_ENDPOINT`, `SS_SERVICE_TIMEOUT`, `PII_GUARD_MODE`, `INJECTION_MIN_SCORE` and related settings are gone (#197).
+- **Removed (breaking):** the Docker Compose stack, Watchtower, the container self-heal and the vendored scan image (#198).
+- Fixed: the hooks no longer force `LC_ALL=C` on the scanner, which could leave a secret unredacted after a multibyte delimiter. The defect was on `main` only, not in any release (#200).
+- Pending: the plugin's copy of the patched gitleaks hashes is updated after this release (claude-plugin-guards#201). Until then a new gitleaks install by the plugin gets the unpatched upstream build.
 
 ## [0.2.21] - 2026-12-01
 
