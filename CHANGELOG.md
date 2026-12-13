@@ -54,10 +54,10 @@ What was hardened, what was loosened and why is in
 
 ### claude-plugin-guards
 
-- **Removed (breaking):** PII and prompt-injection detection, and every use of a service. All hooks and the MCP `scan` tool now scan on the local machine with the bundled scanner and open no connection; `GUARDS_ENDPOINT`, `SS_SERVICE_TIMEOUT`, `PII_GUARD_MODE`, `INJECTION_MIN_SCORE` and related settings are gone (#197).
+- **Removed (breaking):** PII and prompt-injection detection, and every use of a service. All hooks and the MCP `scan` tool now scan on the local machine with the bundled scanner, and no hook opens a connection to scan (the network use left is at session start: an update check with `git ls-remote`, and a gitleaks download when it is missing); `GUARDS_ENDPOINT`, `SS_SERVICE_TIMEOUT`, `PII_GUARD_MODE`, `INJECTION_MIN_SCORE` and related settings are gone (#197).
 - **Removed (breaking):** the Docker Compose stack, Watchtower, the container self-heal and the vendored scan image (#198).
 - Fixed: the hooks no longer force `LC_ALL=C` on the scanner, which could leave a secret unredacted after a multibyte delimiter. The defect was on `main` only, not in any release (#200).
-- Changed: the copy of the patched gitleaks hashes matches this release's binaries.
+- Pending: the plugin's copy of the patched gitleaks hashes is updated after this release (claude-plugin-guards#201). Until then a new gitleaks install by the plugin gets the unpatched upstream build.
 
 ## [0.2.21] - 2026-12-01
 
