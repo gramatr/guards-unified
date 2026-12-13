@@ -62,7 +62,7 @@ WORKDIR /src
 # (issue #55); the recipe below is the same one that builds the image's binary.
 ARG GOOS
 ARG GOARCH
-RUN go get github.com/klauspost/compress@v1.18.7 golang.org/x/crypto@v0.56.0 golang.org/x/text@v0.41.0 \
+RUN go get github.com/klauspost/compress@v1.20.2 golang.org/x/crypto@v0.56.0 golang.org/x/text@v0.41.0 \
        github.com/ulikunitz/xz@v0.5.15 github.com/nwaples/rardecode/v2@v2.2.0 github.com/mholt/archives@v0.1.5 \
     && go mod tidy \
     && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X github.com/zricethezav/gitleaks/v8/version.Version=${GITLEAKS_VERSION}" -o /usr/bin/gitleaks .
